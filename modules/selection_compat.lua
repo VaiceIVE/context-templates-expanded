@@ -6,17 +6,14 @@ local allowSelect = false
 local cycleGeneration = 0
 local latestEndGeneration = 0
 
+local pendingBlueprintId = nil
+local pendingTemplate = nil
+local pendingTemplateEntryCount = 0
+
 local function TryImportAseMain()
     local ok, main = pcall(import, '/mods/ASE/modules/Main.lua')
     if ok and main then
         return main
-    end
-end
-
-local function TryImportCommonSelect()
-    local ok, select = pcall(import, '/mods/common/select.lua')
-    if ok and select then
-        return select
     end
 end
 
@@ -49,6 +46,28 @@ local function SetUiSuppress(active)
     Selection.SetSelectionHidden(active)
 end
 
+local function SetCommandModeIgnore(ignore)
+    local commandMode = import('/lua/ui/game/commandmode.lua')
+    commandMode.SetIgnoreSelection(ignore)
+end
+
+local function ApplyBuildTemplate(buildableBlueprintId, convertedTemplate, templateEntryCount)
+    local commandMode = import('/lua/ui/game/commandmode.lua')
+
+    -- StartCommandMode ends the previous mode; ignore must be on so EndBehavior
+    -- does not wipe ContextBasedTemplates mid-cycle.
+    commandMode.SetIgnoreSelection(true)
+    commandMode.StartCommandMode('build', { name = buildableBlueprintId })
+
+    -- Do NOT wrap SetActiveBuildTemplate in Common select.Hidden — that helper
+    -- re-Starts command mode by name only and strips the multi-building ghost.
+    if templateEntryCount > 3 then
+        SetActiveBuildTemplate(convertedTemplate)
+    else
+        ClearBuildTemplates()
+    end
+end
+
 function IsSuppressed()
     return suppressed
 end
@@ -75,32 +94,20 @@ function BeginCycle(entityIds)
     end
 
     SetUiSuppress(true)
+    SetCommandModeIgnore(true)
 
     return cycleGeneration
 end
 
 function ApplyTemplateCommand(buildableBlueprintId, convertedTemplate, templateEntryCount, entityIds)
-    local commonSelect = TryImportCommonSelect()
-    local commandMode = import('/lua/ui/game/commandmode.lua')
+    pendingBlueprintId = buildableBlueprintId
+    pendingTemplate = convertedTemplate
+    pendingTemplateEntryCount = templateEntryCount
 
-    -- Same as vanilla Cycle: starting build mode must not run EndCommandMode
-    -- behaviors (those wipe ContextBasedTemplates and reset the step).
-    commandMode.SetIgnoreSelection(true)
-    commandMode.StartCommandMode('build', { name = buildableBlueprintId })
-    commandMode.SetIgnoreSelection(false)
+    ApplyBuildTemplate(buildableBlueprintId, convertedTemplate, templateEntryCount)
 
-    if templateEntryCount > 3 then
-        if commonSelect and commonSelect.Hidden then
-            commonSelect.Hidden(function()
-                SetActiveBuildTemplate(convertedTemplate)
-            end)
-        else
-            SetActiveBuildTemplate(convertedTemplate)
-        end
-    else
-        ClearBuildTemplates()
-    end
-
+    -- Restore engineers while ignore is still on. Leave ignore on until EndCycle
+    -- finishes waiting — deferred SelectUnits must not EndCommandMode early.
     local units = UnitsFromEntityIds(entityIds)
     if units then
         allowSelect = true
@@ -113,23 +120,32 @@ function EndCycle(entityIds, generation)
     latestEndGeneration = generation
 
     ForkThread(function()
-        local units = UnitsFromEntityIds(entityIds)
-        if units then
-            allowSelect = true
-            SelectUnits(units)
-            allowSelect = false
-        end
-
         WaitFrames(3)
 
-        -- A newer cycle started before this cleanup finished; do not release suppression.
         if latestEndGeneration ~= generation then
             return
         end
 
+        local commandMode = import('/lua/ui/game/commandmode.lua')
+        local modeInfo = commandMode.GetCommandMode()
+        if modeInfo and modeInfo[1] == 'build'
+            and pendingTemplate
+            and pendingTemplateEntryCount > 3
+            and pendingBlueprintId
+            and modeInfo[2]
+            and modeInfo[2].name == pendingBlueprintId
+        then
+            SetActiveBuildTemplate(pendingTemplate)
+        end
+
+        pendingBlueprintId = nil
+        pendingTemplate = nil
+        pendingTemplateEntryCount = 0
+
         suppressed = false
         allowSelect = false
         SetUiSuppress(false)
+        SetCommandModeIgnore(false)
 
         local aseMain = TryImportAseMain()
         if aseMain and aseMain.SetIgnored then

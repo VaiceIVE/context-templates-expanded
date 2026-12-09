@@ -1,7 +1,7 @@
 name = "Context Templates Expanded"
 version = 1
 copyright = ""
-description = "Adds your saved build templates to the context-based template cycle after FAF defaults when hovering a matching building. Cross-tier matching is optional in Gameplay options."
+description = "Adds your saved build templates to the context-based template cycle after FAF defaults when hovering a matching building. Cross-tier matching applies automatically to mass extractors, shields, and land/air/naval factories."
 author = "Vaice"
 uid = "c0ffeeee-babe-4200-ba5e-777777777777"
 url = "https://github.com/VaiceIVE/context-templates-expanded"

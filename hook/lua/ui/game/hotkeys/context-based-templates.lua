@@ -1,7 +1,7 @@
 -------------------------------------------------------------------------------
 -- Context Templates Expanded: hook wiring for context-based template cycling.
 
-local UserTemplates = import("/lua/ContextTemplatesExpanded/UserTemplates.lua")
+local UserTemplates = import('/mods/contexttemplatesexpanded/modules/user_templates.lua')
 local CycleMod = import('/mods/contexttemplatesexpanded/modules/cycle.lua')
 
 UserTemplates.Install({
