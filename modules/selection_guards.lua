@@ -1,5 +1,7 @@
 -------------------------------------------------------------------------------
 -- Selection guards for template cycling (gamemain hook wiring).
+-- FAF import() returns the module env and ignores chunk returns — export
+-- functions as globals in this file, not via `local M` / `return M`.
 
 local SelectionCompat = import('/mods/contexttemplatesexpanded/modules/selection_compat.lua')
 
@@ -25,18 +27,19 @@ local function IsCommonSelectHidden()
     return select and select.IsHidden and select.IsHidden()
 end
 
-local M = {}
-
-function M.Create(gamemain)
+function Create(gamemain)
     local setIgnoreSelection = gamemain.setIgnoreSelection
     local onSelectionChanged = gamemain.onSelectionChanged
     local deselectSelens = gamemain.deselectSelens
     local selectionIsHidden = gamemain.selectionIsHidden
 
     local function IsSelectionBlocked()
+        -- Common select.Hidden (incl. our patched IsHidden) must block ASE /
+        -- Deprioritizer from reacting to snapshot selection churn.
         return gamemain.getIgnoreSelection()
             or SelectionCompat.IsSuppressed()
             or selectionIsHidden()
+            or IsCommonSelectHidden()
     end
 
     return {
@@ -74,5 +77,3 @@ function M.Create(gamemain)
         end,
     }
 end
-
-return M

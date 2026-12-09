@@ -1,0 +1,44 @@
+---
+description: FAF/SupCom Lua and mod-stack caveats for Context Templates Expanded
+alwaysApply: true
+---
+
+# FAF / SupCom Lua caveats (this mod)
+
+UI-only FAF mod. Live install often mirrors to `S:\fafstuff\mods\contexttemplatesexpanded` — sync after changes. Prefer smallest diffs; do not reinvent vanilla `Cycle` unless selection/command-mode races require it.
+
+## `import()` / modules
+
+- `import(path)` returns the **module environment**, not chunk `return` values. Export APIs as **globals in that file** (`function Foo()`), never `local M` + `return M`.
+- Import paths are **lowercased** by the engine. Prefer lowercase module paths (`/mods/.../modules/user_templates.lua`). A wrong/missing path can black-screen or fail at load.
+- Put shareable code under `modules/`, not `lua/...` — FAF mounts `/mods/<modname>/`.
+- Locals captured at hook eval time stay vanilla forever. Reassigning a name later does **not** update earlier upvalues (`FilterByUnit = ...` then `Create({ FilterByUnit = FilterByUnit })` still sees the old local). Pass the function you actually want, or assign before capture.
+
+## Tables / globals
+
+- Prefer `table.empty` / `table.getn` / `table.insert`. Hook-local aliases like `TableEmpty` are **not** global unless this file defined them — missing → `Create` / strict-global errors.
+- Engine helpers (`SetActiveBuildTemplate`, `ClearBuildTemplates`, `SelectUnits`) are globals; wrapping them affects the whole UI env.
+
+## Command mode + build templates
+
+- `commandmode.EndCommandMode` calls `ClearBuildTemplates()` and clears context-template step/list via end behaviors.
+- `commandmode.SetIgnoreSelection(true)` makes `EndCommandMode` **return early** (no clear). Separate from `gamemain.SetIgnoreSelection`.
+- `StartCommandMode` ends the previous mode first. While cycling, keep command-mode ignore **on** around that call or templates/step wipe.
+- `SelectUnits` while ignore is off → selection change → `EndCommandMode` → multi-building ghost collapses to `modeData.name` (single building). Keep ignore on until deferred selection has settled (often a few frames).
+- Capture `step` **before** apply; do not `setStep(getStep()+1)` after side effects that may reset the upvalue.
+- Vanilla construction: `StartCommandMode('build', { name = firstBp })` then `SetActiveBuildTemplate(data)`. Do **not** wrap `SetActiveBuildTemplate` in Common `select.Hidden`.
+
+## Common Mod Tools / UI-Party / ASE
+
+- Common `select.Hidden`: save mode → callback → `SelectUnits(old)` → `StartCommandMode(saved)`. Restores **name only**, not the multi-building template. `GetCommandMode()` returns a **reused table** — copy mode type/data before the callback.
+- `common/units.lua` `UpdateUnits` uses `Hidden` + `UISelectionByCategory("ALLUNITS")` as army size grows (UI-Party econtrol/unitWatcher). That is the “template resets after a while” class of bug. This mod patches Hidden in `modules/template_guard.lua`.
+- Common `hidden_select` is an **upvalue**; replacing `Hidden` must also replace `IsHidden` on the **same** module table.
+- ASE caches `SelectUnits` at load and may `ForkThread` `SelectUnits(nil)` then `SelectUnits(units)`. `gamemain.ignoreSelection` alone is not enough; use ASE `SetIgnored`, suppress stray `SelectUnits`, and/or command-mode ignore.
+- Selection Deprioritizer calls `SelectUnits` from `DeselectSelens` — guard that path during cycle/Hidden.
+- `mod_info.after` must list selection-heavy mods so our `gamemain` / selection hooks load last.
+
+## Hooks / debugging
+
+- Hook files append/replace symbols in the hooked vanilla file’s scope; keep wiring thin, logic in `modules/`.
+- For template wipes, log around `ClearBuildTemplates`, `EndCommandMode`, Common `Hidden`, and cycle apply/end (`CTE-TemplateGuard` SPEWs when `DEBUG` is on). Game logs are often silent about ghost resets.
+- After Tab cycle works, retest **construction-menu** templates — shared `SelectUnits` / `Hidden` / ignore flags affect both.

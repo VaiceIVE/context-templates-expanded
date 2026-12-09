@@ -1,7 +1,7 @@
 -------------------------------------------------------------------------------
 -- Context Templates Expanded mod
 
-local UserTemplates = import("/lua/ContextTemplatesExpanded/UserTemplates.lua")
+local UserTemplates = import('/mods/contexttemplatesexpanded/modules/user_templates.lua')
 
 local _AddTemplate = AddTemplate
 function AddTemplate(newTemplate)

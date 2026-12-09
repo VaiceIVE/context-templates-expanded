@@ -1,10 +1,11 @@
 -------------------------------------------------------------------------------
 -- Unit selection helpers for context-template cycling.
+-- FAF import() returns the module env and ignores chunk returns — export
+-- functions as globals in this file, not via `local M` / `return M`.
 
-local M = {}
-
-function M.SnapshotEntityIds(selection)
-    if not selection or TableEmpty(selection) then
+function SnapshotEntityIds(selection)
+    -- table.empty, not TableEmpty (that alias is local to the vanilla hook file).
+    if not selection or table.empty(selection) then
         return nil
     end
 
@@ -18,7 +19,7 @@ function M.SnapshotEntityIds(selection)
     return ids
 end
 
-function M.ResolvePrefix(selectedUnits)
+function ResolvePrefix(selectedUnits)
     local prefix = selectedUnits[1]:GetBlueprint().BlueprintId:sub(1, 2)
     local faction = selectedUnits[1]:GetBlueprint().FactionCategory
 
@@ -36,5 +37,3 @@ function M.ResolvePrefix(selectedUnits)
 
     return prefix
 end
-
-return M

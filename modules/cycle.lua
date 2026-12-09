@@ -1,12 +1,12 @@
 -------------------------------------------------------------------------------
 -- Context-template hotkey cycle with stable engineer selection.
+-- FAF import() returns the module env and ignores chunk returns — export
+-- functions as globals in this file, not via `local M` / `return M`.
 
 local SelectionCompat = import('/mods/contexttemplatesexpanded/modules/selection_compat.lua')
 local Units = import('/mods/contexttemplatesexpanded/modules/units.lua')
 
-local M = {}
-
-function M.Create(vanilla)
+function Create(vanilla)
     local getStep = vanilla.getStep
     local setStep = vanilla.setStep
     local templates = vanilla.templates
@@ -43,8 +43,10 @@ function M.Create(vanilla)
         local prefix = Units.ResolvePrefix(selectedUnits)
 
         local cycleGeneration = SelectionCompat.BeginCycle(entityIds)
+        -- Capture before ApplyTemplateCommand: EndCommandMode can reset the upvalue.
+        local step = getStep()
 
-        if getStep() == 0 then
+        if step == 0 then
             for index = 1, TableGetn(templates) do
                 templates[index] = nil
             end
@@ -66,7 +68,7 @@ function M.Create(vanilla)
         end
 
         local count = TableGetn(templates)
-        local index = math.mod(getStep(), count) + 1
+        local index = math.mod(step, count) + 1
         local template = templates[index]
 
         if template then
@@ -86,12 +88,10 @@ function M.Create(vanilla)
             print(StringFormat("(%d/%d) %s", index, count, tostring(template.Name)))
         end
 
-        setStep(getStep() + 1)
+        setStep(step + 1)
 
         SelectionCompat.EndCycle(entityIds, cycleGeneration)
 
         SPEW("Time taken: " .. GetSystemTimeSeconds() - start)
     end
 end
-
-return M

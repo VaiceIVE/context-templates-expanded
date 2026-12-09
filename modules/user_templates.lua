@@ -1,4 +1,6 @@
--- Context Templates Expanded: user template cache, indexing, and filter integration.
+-------------------------------------------------------------------------------
+-- User template cache, indexing, and filter integration.
+-- Lives under /mods/.../modules/ (lowercase) because FAF import() lowercases paths.
 
 local import = import
 local type = type
@@ -11,10 +13,13 @@ local StringLower = string.lower
 
 local EntityCategoryContains = EntityCategoryContains
 
-local Prefs = import("/lua/user/prefs.lua")
 local BuildTemplates = import("/lua/ui/game/build_templates.lua")
 
-local CROSS_TIER_OPTION_KEY = 'cte_cross_tier_matching'
+-- Cross-tier is always on for these only (upgrade-chain match).
+-- PD/etc. stay same-tier — footprints often change across upgrades.
+local CROSS_TIER_CATEGORY = categories.MASSEXTRACTION
+    + categories.SHIELD
+    + (categories.FACTORY * (categories.LAND + categories.AIR + categories.NAVAL))
 
 local USER_SORT_BASE = 100000
 local MAX_UPGRADE_DEPTH = 16
@@ -29,16 +34,39 @@ local wrapperPool = {}
 local ancestorCache = {}
 local upgradeChainCache = {}
 
-local function InvalidateCache()
+-- Exported: FAF import() uses the module env and ignores `return { ... }`.
+function InvalidateCache()
     cacheDirty = true
 end
 
-local function CrossTierMatchingEnabled()
-    return Prefs.GetOption(CROSS_TIER_OPTION_KEY) == 1
+local function IsCrossTierEligible(blueprintId)
+    return blueprintId and EntityCategoryContains(CROSS_TIER_CATEGORY, blueprintId)
+end
+
+--- FAF uses UpgradesFrom='' and UpgradesFromBase='none' as sentinels. Both are
+--- truthy in Lua; treating them as real ids put every chain under a shared key
+--- and mixed all cross-tier templates into one cycle list.
+local function IsRealBlueprintId(id)
+    return id and id ~= '' and id ~= 'none'
+end
+
+local function UpgradeParentId(blueprint)
+    if not blueprint or not blueprint.General then
+        return nil
+    end
+    local from = blueprint.General.UpgradesFrom
+    if IsRealBlueprintId(from) then
+        return from
+    end
+    local base = blueprint.General.UpgradesFromBase
+    if IsRealBlueprintId(base) then
+        return base
+    end
+    return nil
 end
 
 local function GetAncestors(blueprintId)
-    if not blueprintId then
+    if not IsRealBlueprintId(blueprintId) then
         return {}
     end
 
@@ -51,16 +79,12 @@ local function GetAncestors(blueprintId)
     local seen = {}
     local current = blueprintId
     for _ = 1, MAX_UPGRADE_DEPTH do
-        if not current or seen[current] then
+        if not IsRealBlueprintId(current) or seen[current] then
             break
         end
         seen[current] = true
         chain[current] = true
-        local blueprint = __blueprints[current]
-        if not blueprint or not blueprint.General then
-            break
-        end
-        current = blueprint.General.UpgradesFrom or blueprint.General.UpgradesFromBase
+        current = UpgradeParentId(__blueprints[current])
     end
 
     ancestorCache[blueprintId] = chain
@@ -138,22 +162,9 @@ local function BlueprintsMatch(referenceBlueprint, contextBlueprintId, prefix, b
         end
     end
 
-    if not CrossTierMatchingEnabled() then
+    -- Upgrade-chain match only for mex / shields / land-air-naval factories (always on).
+    if not (IsCrossTierEligible(referenceConverted) and IsCrossTierEligible(contextConverted)) then
         return false
-    end
-
-    local referenceBlueprintData = __blueprints[referenceConverted]
-    if referenceBlueprintData and referenceBlueprintData.Categories then
-        if EntityCategoryContains(referenceBlueprintData.Categories, contextBlueprintId) then
-            return true
-        end
-    end
-
-    local contextBlueprintData = __blueprints[contextConverted]
-    if contextBlueprintData and contextBlueprintData.Categories then
-        if EntityCategoryContains(contextBlueprintData.Categories, referenceBlueprint) then
-            return true
-        end
     end
 
     if InSameUpgradeChain(referenceConverted, contextConverted) then
@@ -208,7 +219,7 @@ local function GetWrapper(index)
 end
 
 local function AddToIndex(key, entry)
-    if not key then
+    if not IsRealBlueprintId(key) then
         return
     end
 
@@ -224,7 +235,7 @@ local function IndexEntry(entry, referenceBlueprint)
     AddToIndex(referenceBlueprint, entry)
     AddToIndex(referenceBlueprint:sub(3), entry)
 
-    if not CrossTierMatchingEnabled() then
+    if not IsCrossTierEligible(referenceBlueprint) then
         return
     end
 
@@ -303,7 +314,7 @@ local function BuildCandidateSet(contextBlueprintId, prefix)
     markCandidates(converted)
     markCandidates(converted:sub(3))
 
-    if not CrossTierMatchingEnabled() then
+    if not IsCrossTierEligible(converted) then
         return candidates
     end
 
@@ -365,7 +376,7 @@ local function AppendUserTemplates(buildableUnits, prefix, contextBlueprintId)
     end
 end
 
-local function FilterTemplatesByUnitContext(buildableUnits, prefix)
+function FilterTemplatesByUnitContext(buildableUnits, prefix)
     local contextBlueprintId = ResolveContextBlueprintId()
 
     if contextBlueprintId then
@@ -378,11 +389,11 @@ local function FilterTemplatesByUnitContext(buildableUnits, prefix)
     return TableGetn(deps.ContextBasedTemplates) > 0
 end
 
-local function FilterTemplatesByMouseContext(buildableUnits, prefix)
+function FilterTemplatesByMouseContext(buildableUnits, prefix)
     deps.FilterByMouse(buildableUnits, prefix)
 end
 
-local function SortTemplates(a, b)
+function SortTemplates(a, b)
     local aUser = a.IsUserTemplate == true
     local bUser = b.IsUserTemplate == true
 
@@ -397,15 +408,7 @@ local function SortTemplates(a, b)
     return (a.TemplateSortingOrder or 0) < (b.TemplateSortingOrder or 0)
 end
 
-local function Install(injectedDeps)
+function Install(injectedDeps)
     deps = injectedDeps
     InvalidateCache()
 end
-
-return {
-    Install = Install,
-    InvalidateCache = InvalidateCache,
-    FilterTemplatesByUnitContext = FilterTemplatesByUnitContext,
-    FilterTemplatesByMouseContext = FilterTemplatesByMouseContext,
-    SortTemplates = SortTemplates,
-}

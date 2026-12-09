@@ -49,7 +49,7 @@ Matching always accounts for:
 - Same unit type across factions (blueprint numeric suffix)
 - The same unit the engineer can start after downgrade (e.g. T3 mex slot after a T1 engineer sets command mode to T1 mex)
 
-**Cross-tier matching** (e.g. T2-first template on a hovered T3 shield) is **off by default**. Enable it under **Options → Gameplay → Cross-tier template matching**.
+**Cross-tier matching** is always on for mass extractors, shields, and land/air/naval factories (e.g. a T2-first mex template on a hovered T3 mex). Other buildings (PD, etc.) only match the same tier.
 
 A template is skipped unless slot 3 can be built or downgraded and every later building is directly buildable after faction conversion (same rules as vanilla `ValidateTemplate`).
 
@@ -65,17 +65,15 @@ If you hover a building and nothing matches, cycling falls back to vanilla terra
 ```
 mod/
 ├── mod_info.lua
-├── lua/ContextTemplatesExpanded/UserTemplates.lua   # cache, indexing, matching
-├── modules/                                         # cycle + selection compat
+├── modules/                                         # cycle, selection, user templates
 └── hook/
-    ├── lua/options/options.lua                        # cross-tier matching toggle
     ├── lua/ui/game/hotkeys/context-based-templates.lua
     ├── lua/ui/game/build_templates.lua              # cache invalidation
     ├── lua/ui/game/gamemain.lua
     └── lua/ui/game/selection.lua
 ```
 
-User templates are cached and indexed by the first building in the template (including upgrade chains when cross-tier matching is on). The cache refreshes when templates are added, removed, or renamed.
+User templates are cached and indexed by the first building in the template (including mex/factory upgrade chains). The cache refreshes when templates are added, removed, or renamed.
 
 ## Known mod conflicts
 
@@ -97,6 +95,6 @@ Context-based templates are known to conflict with **UI Party**. UI Party can sh
 3. Change a template’s first building (re-save) — cycling should reflect the new filter. Changing only the construction-tab icon should not.
 4. Hover empty land with engineers selected — only FAF terrain defaults (PD/AA); user templates do not appear.
 5. Hover a building that has no matching templates (and no singleton) — terrain defaults appear, same as unmodded FAF.
-6. Hover a T3 shield with a user template that starts with the T2 shield — no match by default; enable **Cross-tier template matching** in Gameplay options to match via upgrade chain.
+6. Hover a T3 mex/shield/factory with a user template that starts with the T2 of the same upgrade chain — should match. Hover a T3 PD with a T2-PD-first template — should not match.
 7. T1 engineers, hover a T3 mex, cycle a T3-first user template that only adds T1 buildings — set still matches after command mode downgrades to T1 mex.
 8. Use a different faction’s engineers with templates saved in another faction’s blueprint ids — matching and validation should still work.
